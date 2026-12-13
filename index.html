@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AQUA ALERT - ระบบเตือนภัยน้ำท่วมและขอความช่วยเหลือฉุกเฉิน</title>
+ <!-- AQUA ALERT LINK PREVIEW -->
+<meta property=”og:type“ content=”website“>
+<meta property=”og:title“ content=”AQUA ALERT“>
+<meta property=”og:description“ content=”ระบบแจ้งเตือนภัย น้ำท่วม และขอความช่วยเหลือฉุกเฉิน“>
+<meta property=”og:image“ content=”https://sayumin-dev.github.io/AquaAlert1/sos-cover.jpeg“>
+<meta property=”og:url“ content=”https://sayumin-dev.github.io/AquaAlert1/“>
+<meta name=”twitter:card“ content=”summary_large_image“>
+  <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Prompt -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Leaflet CSS สำหรับแผนที่จริงและซูมเข้า-ออก -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Prompt', 'sans-serif'],
+                    },
+                    colors: {
+                        aqua: {
+                            primary: '#3B6FD8',
+                            dark: '#2A52A8',
+                            bg: '#DDF1FF',
+                            card: '#FFFFFF',
+                            light: '#EBF6FF',
+                            sky: '#85C7F2',
+                            danger: '#EF5350',
+                            warning: '#FACC15',
+                            success: '#34C759',
+                            text: '#334155',
+                            muted: '#64748B'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            font-family: 'Prompt', sans-serif;
+            background-color: #cbd5e1;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        /* กรอบจำลองหน้าจอมือถือ */
+        .mobile-frame {
+            width: 100%;
+            max-width: 430px;
+            height: 100vh;
+            max-height: 890px;
+            background: var(--app-frame-bg, linear-gradient(180deg, #E8F6FF 0%, #CBE8FF 100%));
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+            transition: background 0.3s ease;
+        }
+
+        .mobile-frame.theme-pastel-wave {
+            --app-frame-bg: linear-gradient(180deg, #EBF7FF 0%, #BAE3FF 62%, #9DD5FC 100%);
+        }
+
+        .mobile-frame.theme-aqua-classic {
+            --app-frame-bg: linear-gradient(180deg, #E8F6FF 0%, #CBE8FF 100%);
+        }
+
+        .mobile-frame.theme-deep-ocean {
+            --app-frame-bg: linear-gradient(180deg, #1E3A8A 0%, #0F172A 100%);
+        }
+
+        @media (min-width: 640px) {
+            .mobile-frame {
+                height: 860px;
+                border-radius: 36px;
+                border: 8px solid #1e293b;
+            }
+        }
+
+        /* พื้นหลังคลื่นน้ำนุ่มนวล */
+        .wave-bg {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 320'%3E%3Cpath fill='%2389CFF0' fill-opacity='0.35' d='M0,192L60,186.7C120,181,240,171,360,181.3C480,192,600,224,720,218.7C840,213,960,171,1080,149.3C1200,128,1320,128,1380,128L1440,128L1440,320L1380,320C1320,320,1200,320,1080,320C960,320,840,320,720,320C600,320,480,320,360,320C240,320,120,320,60,320L0,320Z'%3E%3C/path%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: bottom;
+            background-size: 100% auto;
+        }
+
+        /* ซ่อน Scrollbar แต่เลื่อนได้ */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Animation สำหรับ SOS */
+        @keyframes pulse-ring {
+            0% { transform: scale(0.95); opacity: 0.8; }
+            50% { transform: scale(1.05); opacity: 0.4; }
+            100% { transform: scale(0.95); opacity: 0.8; }
+        }
+        .sos-pulse {
+            animation: pulse-ring 2s infinite ease-in-out;
+        }
+
+        /* Transition หน้าจอ */
+        .screen {
+            display: none;
+            flex-direction: column;
+            height: 100%;
+            animation: fadeIn 0.2s ease-out;
+        }
+        .screen.active {
+            display: flex;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* ปรับแต่ง Leaflet Map ให้เข้ากับดีไซน์ */
+        .leaflet-container {
+            font-family: 'Prompt', sans-serif !important;
+            z-index: 1;
+        }
+        .custom-pin {
+            background: transparent;
+            border: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-200 sm:p-4 flex justify-center items-center min-h-screen">
+
+    <!-- กรอบหน้าจอมือถือหลัก (เอา Navigator ด้านข้างและด้านบนออกเรียบร้อย) -->
+    <div class="mobile-frame wave-bg">
+
+        <!-- แถบสถานะแบตเตอรี่และอินเทอร์เน็ตด้านบนหน้าจอมือถือ -->
+        <div id="device-status-bar" class="bg-aqua-dark/95 text-white px-4 py-1.5 flex items-center justify-between text-[11px] font-medium z-30 border-b border-white/10 select-none">
+            <div class="flex items-center gap-2">
+                <span id="status-clock-text" class="font-semibold tracking-wide">23:39</span>
+                <button type="button" id="network-status-pill" onclick="toggleSimulatedNetwork()" title="แตะเพื่อสลับจำลองสถานะเน็ต" class="inline-flex items-center gap-1 bg-white/15 hover:bg-white/25 px-2 py-0.5 rounded-full text-[10px] transition">
+                    <i id="network-status-icon" class="fa-solid fa-wifi text-emerald-300"></i>
+                    <span id="network-status-text">ออนไลน์</span>
+                </button>
+            </div>
+            <button type="button" id="battery-status-pill" onclick="cycleSimulatedBattery()" title="แตะเพื่อทดสอบระดับแบตเตอรี่" class="inline-flex items-center gap-1.5 bg-white/15 hover:bg-white/25 px-2 py-0.5 rounded-full text-[10px] transition">
+                <i id="battery-charging-icon" class="fa-solid fa-bolt text-amber-300 hidden text-[9px]"></i>
+                <span id="battery-percent-text" class="font-bold">85%</span>
+                <i id="battery-level-icon" class="fa-solid fa-battery-three-quarters text-emerald-300 text-xs"></i>
+            </button>
+        </div>
+
+        <!-- ==================== 1. หน้าหลัก (HOME) ==================== -->
+        <div id="screen-home" class="screen active">
+            <!-- Header -->
+            <header class="bg-aqua-primary text-white px-4 py-3.5 flex items-center justify-between shadow-md z-10">
+                <!-- App Logo SVG -->
+                <div class="w-12 h-12 bg-white rounded-2xl p-1 shadow flex items-center justify-center shrink-0">
+                    <svg viewBox="0 0 100 100" class="w-full h-full">
+                        <rect width="100" height="100" rx="18" fill="#2A52A8"/>
+                        <!-- Buildings -->
+                        <rect x="46" y="34" width="16" height="32" fill="#FACC15" rx="2"/>
+                        <rect x="64" y="26" width="18" height="40" fill="#FDE047" rx="2"/>
+                        <rect x="50" y="40" width="3" height="4" fill="#2A52A8"/>
+                        <rect x="55" y="40" width="3" height="4" fill="#2A52A8"/>
+                        <rect x="68" y="32" width="3" height="4" fill="#2A52A8"/>
+                        <rect x="74" y="32" width="3" height="4" fill="#2A52A8"/>
+                        <rect x="68" y="40" width="3" height="4" fill="#2A52A8"/>
+                        <rect x="74" y="40" width="3" height="4" fill="#2A52A8"/>
+                        <!-- Giant Wave -->
+                        <path d="M10,70 C10,30 45,15 62,32 C50,30 42,40 48,48 C35,45 28,55 35,65 L90,65 L90,85 L10,85 Z" fill="#7DD3FC"/>
+                        <path d="M12,68 C15,35 42,20 58,30 C46,28 38,36 42,44 C30,42 22,52 28,62 Z" fill="#E0F2FE"/>
+                        <!-- Water Base -->
+                        <path d="M10,74 Q30,66 50,74 T90,74 L90,88 L10,88 Z" fill="#38BDF8"/>
+                        <!-- Warning Triangle -->
+                        <polygon points="72,56 88,82 56,82" fill="#EF4444" stroke="#FFFFFF" stroke-width="2.5" stroke-linejoin="round"/>
+                        <text x="72" y="78" font-size="15" font-weight="bold" fill="white" text-anchor="middle">!</text>
+                    </svg>
+                </div>
+                <h1 class="text-2xl sm:text-3xl font-bold tracking-wider">AQUA ALERT</h1>
+                <button onclick="navigateTo('profile')" class="w-11 h-11 bg-white rounded-full flex items-center justify-center text-sky-400 shadow hover:scale-105 transition overflow-hidden">
+                    <img id="home-avatar-img" src="" alt="โปรไฟล์" class="hidden w-full h-full object-cover">
+                    <i id="home-avatar-icon" class="fa-solid fa-user text-xl"></i>
+                </button>
+            </header>
+
+            <!-- Content -->
+            <div class="flex-1 overflow-y-auto no-scrollbar px-4 pt-3 pb-24 space-y-3">
+                <!-- การ์ดสถานการณ์ปัจจุบัน -->
+                <div onclick="navigateTo('area-details')" class="bg-white rounded-2xl p-3.5 shadow-sm border border-blue-200 cursor-pointer hover:border-blue-400 transition">
+                    <div class="flex items-center justify-between mb-1">
+                        <p class="text-slate-600 font-semibold text-sm">สถานการณ์ปัจจุบันในพื้นที่ของคุณ</p>
+                        <span id="home-province-badge" class="bg-blue-50 text-aqua-primary text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-blue-200">
+                            <i class="fa-solid fa-location-dot mr-1"></i>จ.สงขลา
+                        </span>
+                    </div>
+                    <div class="flex items-center gap-2.5 my-1">
+                        <div class="w-9 h-9 rounded-lg bg-yellow-400 flex items-center justify-center text-white shadow-sm">
+                            <i class="fa-solid fa-triangle-exclamation text-xl"></i>
+                        </div>
+                        <span class="text-2xl font-bold text-yellow-400 drop-shadow-sm">เฝ้าระวัง</span>
+                    </div>
+                    <div class="text-slate-600 font-semibold text-sm flex items-center gap-1 mt-1">
+                        <span>ดูข้อมูลทั้งหมด</span>
+                        <i class="fa-solid fa-chevron-right text-xs"></i>
+                    </div>
+                </div>
+
+                <!-- การ์ดสถานการณ์น้ำในพื้นที่ของคุณ (Mini Map) -->
+                <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-blue-200">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-slate-600 font-semibold text-sm">สถานการณ์น้ำในพื้นที่ของคุณ</span>
+                        <button onclick="navigateTo('map')" class="text-slate-600 font-semibold text-xs flex items-center gap-1 hover:text-aqua-primary">
+                            <span>ดูทั้งหมด</span>
+                            <i class="fa-solid fa-chevron-right text-[10px]"></i>
+                        </button>
+                    </div>
+                    <!-- แผนที่จริงขนาดย่อบนหน้าหลัก -->
+                    <div onclick="navigateTo('map')" class="relative h-32 rounded-xl overflow-hidden border border-slate-200 bg-[#f1f5f9] cursor-pointer group">
+                        <div id="home-mini-map" class="w-full h-full pointer-events-none"></div>
+                        <div class="absolute inset-0 bg-blue-900/0 group-hover:bg-blue-900/10 transition flex items-end justify-end p-2 z-10">
+                            <span class="bg-white/95 text-aqua-primary text-[10px] font-semibold px-2.5 py-1 rounded-full shadow">แตะเพื่อขยายและเลือกพื้นที่</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- บริการฉุกเฉิน -->
+                <div>
+                    <h2 class="text-center text-slate-600 font-bold text-base mb-2">บริการฉุกเฉิน</h2>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <!-- 1. ศูนย์อพยพใกล้ฉัน -->
+                        <button onclick="navigateTo('evacuation')" class="bg-white rounded-2xl p-3 border border-blue-200 shadow-sm hover:shadow-md hover:border-blue-400 active:scale-95 transition flex flex-col items-center justify-center gap-1.5">
+                            <div class="text-sky-400 text-3xl">
+                                <i class="fa-solid fa-tent"></i>
+                            </div>
+                            <span class="text-slate-600 font-bold text-xs sm:text-sm">ศูนย์อพยพใกล้ฉัน</span>
+                        </button>
+
+                        <!-- 2. จุดแจกจ่ายน้ำและอาหาร -->
+                        <button onclick="navigateTo('food-supplies')" class="bg-white rounded-2xl p-3 border border-blue-200 shadow-sm hover:shadow-md hover:border-blue-400 active:scale-95 transition flex flex-col items-center justify-center gap-1.5">
+                            <div class="text-sky-400 text-3xl">
+                                <i class="fa-solid fa-utensils"></i>
+                            </div>
+                            <span class="text-slate-600 font-bold text-xs sm:text-sm">จุดแจกจ่ายน้ำและอาหาร</span>
+                        </button>
+
+                        <!-- 3. เส้นทางที่ยังปลอดภัย -->
+                        <button onclick="openSafeRoutesView()" class="bg-white rounded-2xl p-3 border border-blue-200 shadow-sm hover:shadow-md hover:border-blue-400 active:scale-95 transition flex flex-col items-center justify-center gap-1.5">
+                            <div class="text-sky-400 text-3xl">
+                                <i class="fa-solid fa-route"></i>
+                            </div>
+                            <span class="text-slate-600 font-bold text-xs sm:text-sm">เส้นทางที่ยังปลอดภัย</span>
+                        </button>
+
+                        <!-- 4. รายงานเหตุการณ์ปัจจุบัน -->
+                        <button onclick="navigateTo('reports')" class="bg-white rounded-2xl p-3 border border-blue-200 shadow-sm hover:shadow-md hover:border-blue-400 active:scale-95 transition flex flex-col items-center justify-center gap-1.5">
+                            <div class="text-sky-400 text-3xl">
+                                <i class="fa-solid fa-clipboard-list"></i>
+                            </div>
+                            <span class="text-slate-600 font-bold text-xs sm:text-sm">รายงานเหตุการณ์ปัจจุบัน</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ปุ่ม SOS ขนาดใหญ่ -->
+                <button onclick="navigateTo('sos')" class="w-full bg-aqua-danger hover:bg-red-600 active:scale-98 text-white rounded-2xl py-3 px-4 shadow-lg border border-red-400 flex flex-col items-center justify-center transition">
+                    <div class="flex items-center gap-1.5 font-extrabold text-2xl tracking-wider">
+                        <span class="text-lg opacity-80">(((</span>
+                        <span>SOS</span>
+                        <span class="text-lg opacity-80">)))</span>
+                    </div>
+                    <span class="font-bold text-base">ขอความช่วยเหลือ</span>
+                </button>
+            </div>
+
+            <!-- Bottom Navigation Bar -->
+            <nav class="bg-white/95 backdrop-blur rounded-t-3xl shadow-[0_-4px_20px_rgba(0,0,0,0.06)] px-4 py-2 flex justify-around items-center absolute bottom-0 w-full z-20">
+                <button onclick="navigateTo('home')" class="flex flex-col items-center text-sky-400 font-semibold relative py-1 px-3">
+                    <i class="fa-solid fa-house text-xl mb-0.5"></i>
+                    <span class="text-[11px]">หน้าหลัก</span>
+                    <span class="w-8 h-1 bg-sky-400 rounded-full mt-0.5"></span>
+                </button>
+                <button onclick="navigateTo('map')" class="flex flex-col items-center text-slate-400 hover:text-sky-400 py-1 px-3 transition">
+                    <i class="fa-solid fa-map-location-dot text-xl mb-0.5"></i>
+                    <span class="text-[11px]">แผนที่</span>
+                </button>
+                <button onclick="navigateTo('notifications')" class="flex flex-col items-center text-slate-400 hover:text-sky-400 py-1 px-3 transition relative">
+                    <i class="fa-regular fa-bell text-xl mb-0.5"></i>
+                    <span class="w-2 h-2 bg-red-500 rounded-full absolute top-1 right-3"></span>
+                    <span class="text-[11px]">การแจ้งเตือน</span>
+                </button>
+                <button onclick="navigateTo('profile')" class="flex flex-col items-center text-slate-400 hover:text-sky-400 py-1 px-3 transition">
+                    <i class="fa-solid fa-user text-xl mb-0.5"></i>
+                    <span class="text-[11px]">โปรไฟล์</span>
+                </button>
+            </nav>
+        </div>
+
+        <!-- ==================== 2. หน้าแผนที่ (MAP) ==================== -->
+        <div id="screen-map" class="screen">
+            <header class="bg-aqua-primary text-white px-4 py-3 flex items-center justify-between shadow-md z-10">
+                <button onclick="goBack()" class="w-10 h-10 bg-white rounded-full flex items-center justify-center text-aqua-primary shadow hover:scale-105 transition">
+                    <i class="fa-solid fa-arrow-left text-lg"></i>
+                </button>
+                <div class="text-center">
+                    <h1 class="text-xl font-bold tracking-wide leading-tight">AQUA ALERT</h1>
+                    <p class="text-xs font-medium text-blue-100">แผนที่ติดตามสถานการณ์น้ำ</p>
+                </div>
+                <div class="w-10 h-10 flex items-center justify-center text-white text-2xl">
+                    <i class="fa-solid fa-map-location-dot"></i>
+                </div>
+            </header>
+
+            <div class="flex-1 overflow-y-auto no-scrollbar px-3 pt-3 pb-24 flex flex-col">
+                <div class="relative flex-1 bg-white rounded-2xl border border-blue-200 shadow-sm overflow-hidden min-h-[480px]">
+                    
+                    <!-- แถบเลือกจังหวัด และ พื้นที่/อำเภอ (พื้นที่สีแดงจะขึ้นเมื่อเลือกพื้นที่) -->
+                    <div class="absolute top-3 left-3 right-3 z-20 space-y-1.5">
+                        <div class="bg-white/95 backdrop-blur rounded-xl p-2 shadow-md border border-blue-200 grid grid-cols-2 gap-1.5">
+                            <!-- เลือกจังหวัด -->
+                            <div class="flex items-center gap-1.5 bg-sky-50/80 rounded-lg px-2 py-1.5 border border-sky-100">
+                                <i class="fa-solid fa-map text-aqua-primary text-xs shrink-0"></i>
+                                <select id="map-province-select" onchange="onProvinceChange(this.value)" class="w-full text-xs font-bold text-slate-700 bg-transparent focus:outline-none truncate">
+                                    <option value="songkhla">จ.สงขลา</option>
+                                    <option value="phatthalung">จ.พัทลุง</option>
+                                    <option value="nakhon">จ.นครศรีธรรมราช</option>
+                                    <option value="satun">จ.สตูล</option>
+                                    <option value="pattani">จ.ปัตตานี</option>
+                                    <option value="yala">จ.ยะลา</option>
+                                    <option value="narathiwat">จ.นราธิวาส</option>
+                                    <option value="bangkok">กรุงเทพมหานคร</option>
+                                </select>
+                            </div>
+                            <!-- เลือกพื้นที่/อำเภอ -->
+                            <div class="flex items-center gap-1.5 bg-red-50/70 rounded-lg px-2 py-1.5 border border-red-100">
+                                <i class="fa-solid fa-location-crosshairs text-red-500 text-xs shrink-0"></i>
+                                <select id="map-district-select" onchange="onDistrictSelect(this.value)" class="w-full text-xs font-bold text-slate-700 bg-transparent focus:outline-none truncate">
+                                    <option value="">-- เลือกพื้นที่แสดงโซนแดง --</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- แถบสถานะแนะนำ -->
+                        <div id="map-instruction-bar" class="bg-white/90 backdrop-blur px-3 py-1 rounded-full shadow-sm border border-blue-100 flex items-center justify-between text-[10px]">
+                            <span class="text-slate-600 font-medium"><i class="fa-solid fa-circle-info text-aqua-primary mr-1"></i>เลือกพื้นที่ด้านบนเพื่อแสดงขอบเขตน้ำท่วมสีแดง</span>
+                            <button id="clear-red-zone-btn" onclick="clearRedZone()" class="hidden text-red-500 font-bold hover:underline">ล้างโซนสีแดง</button>
+                        </div>
+                    </div>
+
+                    <!-- พื้นที่แสดงแผนที่ Leaflet จริง -->
+                    <div id="main-leaflet-map" class="w-full h-full min-h-[480px]"></div>
+
+                    <!-- ปุ่มควบคุมซูมเข้า-ออก (Zoom In / Zoom Out) และปุ่มรีเซ็ตมุมมอง -->
+                    <div class="absolute top-28 right-3 z-20 flex flex-col gap-1.5">
+                        <button onclick="zoomMapIn()" title="ซูมเข้า" class="w-9 h-9 bg-white/95 hover:bg-sky-50 active:scale-95 text-aqua-primary rounded-xl shadow-md border border-blue-200 flex items-center justify-center font-bold text-base transition">
+                            <i class="fa-solid fa-plus"></i>
+                        </button>
+                        <button onclick="zoomMapOut()" title="ซูมออก" class="w-9 h-9 bg-white/95 hover:bg-sky-50 active:scale-95 text-aqua-primary rounded-xl shadow-md border border-blue-200 flex items-center justify-center font-bold text-base transition">
+                            <i class="fa-solid fa-minus"></i>
+                        </button>
+                        <button onclick="resetProvinceView()" title="กลับมุมมองทั้งจังหวัด" class="w-9 h-9 bg-white/95 hover:bg-sky-50 active:scale-95 text-slate-600 rounded-xl shadow-md border border-blue-200 flex items-center justify-center text-sm transition">
+                            <i class="fa-solid fa-expand"></i>
+                        </button>
+                    </div>
+
+                    <!-- กล่องคำอธิบายสัญลักษณ์ (Legend) -->
+                    <div class="absolute bottom-2 right-2 z-20 bg-white/95 backdrop-blur p-2.5 rounded-2xl shadow-md border border-slate-200 text-[10px] space-y-1.5 w-40">
+                        <p class="font-bold text-slate-700 text-xs border-b border-slate-100 pb-1">คำอธิบายสัญลักษณ์</p>
+                        <div class="flex items-center gap-2">
+                        <span class="w-4 h-0.5 bg-red-600 inline-block"></span>
+                        <span class="text-slate-600">ถนนได้รับผลกระทบ</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-4 h-1 rounded-full bg-green-500 inline-block"></span>
+                        <span class="text-slate-600">เส้นทางปลอดภัย</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-3.5 h-3.5 rounded-full bg-red-500 text-white flex items-center justify-center text-[8px]"><i class="fa-solid fa-minus"></i></span>
+                        <span class="text-slate-600">ถนนปิดการจราจร</span>
+                    </div>
+                        <div class="flex items-center gap-2">
+                            <span class="w-4 h-0.5 bg-red-600 inline-block"></span>
+                            <span class="text-slate-600">ถนนได้รับผลกระทบ</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="w-3.5 h-3.5 rounded-full bg-red-500 text-white flex items-center justify-center text-[8px]"><i class="fa-solid fa-minus"></i></span>
+                            <span class="text-slate-600">ถนนปิดการจราจร</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <i class="fa-solid fa-house-medical text-green-500 text-xs w-3.5 text-center"></i>
+                            <span class="text-slate-600">ศูนย์อพยพ</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <i class="fa-solid fa-gift text-orange-400 text-xs w-3.5 text-center"></i>
+                            <span class="text-slate-600">จุดแจกของ</span>
+                        </div>
+                    </div>
+
+                    <!-- Popup รายละเอียดจุดเมื่อคลิกหรือเลือกพื้นที่ -->
+                    <div id="map-detail-popup" class="hidden absolute bottom-3 left-3 right-3 bg-white rounded-2xl p-3 shadow-xl border-2 border-aqua-primary z-30">
+                        <div class="flex justify-between items-start gap-2">
+                            <div>
+                                <span id="popup-badge" class="inline-block bg-red-100 text-red-600 text-[9px] font-bold px-2 py-0.5 rounded-full mb-1">พื้นที่เฝ้าระวัง</span>
+                                <h4 id="popup-title" class="font-bold text-sm text-slate-800">ชื่อจุด</h4>
+                                <p id="popup-desc" class="text-xs text-slate-600 mt-0.5">รายละเอียด</p>
+                            </div>
+                            <button onclick="document.getElementById('map-detail-popup').classList.add('hidden')" class="text-slate-400 hover:text-slate-600 p-1">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bottom Navigation Bar -->
+            <nav class="bg-white/95 backdrop-blur rounded-t-3xl shadow-[0_-4px_20px_rgba(0,0,0,0.06)] px-4 py-2 flex justify-around items-center absolute bottom-0 w-full z-20">
+                <button onclick="navigateTo('home')" class="flex flex-col items-center text-slate-400 hover:text-sky-400 py-1 px-3 transition">
+                    <i class="fa-solid fa-house text-xl mb-0.5"></i>
+                    <span class="text-[11px]">หน้าหลัก</span>
+                </button>
+                <button onclick="navigateTo('map')" class="flex flex-col items-center text-sky-400 font-semibold relative py-1 px-3">
+                    <i class="fa-solid fa-map-location-dot text-xl mb-0.5"></i>
+                    <span class="text-[11px]">แผนที่</span>
+                    <span class="w-8 h-1 bg-sky-400 rounded-full mt-0.5"></span>
+                </button>
+                <button onclick="navigateTo('notifications')" class="flex flex-col items-center text-slate-400 hover:text-sky-400 py-1 px-3 transition relative">
+                    <i class="fa-regular fa-bell text-xl mb-0.5"></i>
+                    <span class="w-2 h-2 bg-red-500 rounded-full absolute top-1 right-3"></span>
+                    <span class="text-[11px]">การแจ้งเตือน</span>
+                </button>
+                <button onclick="navigateTo('profile')" class="flex flex-col items-center text-slate-400 hover:text-sky-400 py-1 px-3 transition">
+                    <i class="fa-solid fa-user text-xl mb-0.5"></i>
+                    <span class="text-[11px]">โปรไฟล์</span>
+                </button>
+            </nav>
+        </div>
+
+        <!-- ==================== 3. หน้ารายละเอียดพื้นที่ (AREA DETAILS) ==================== -->
+        <div id="screen-area-details" class="screen">
+            <header class="bg-aqua-primary text-white px-4 py-3 flex items-center justify-between shadow-md z-10">
+                <button onclick="goBack()" class="w-10 h-10 bg-white rounded-full flex items-center justify-center text-aqua-primary shadow hover:scale-105 transition">
+                    <i class="fa-solid fa-arrow-left text-lg"></i>
+                </button>
+                <div class="text-center">
+                    <h1 class="text-xl font-bold tracking-wide leading-tight">AQUA ALERT</h1>
+                    <p class="text-xs font-medium text-blue-100">รายละเอียดพื้นที่</p>
+                </div>
+                <div class="w-10 h-10 flex items-center justify-center text-white text-2xl">
+                    <i class="fa-solid fa-location-crosshairs"></i>
+                </div>
+            </header>
+
+            <div class="flex-1 overflow-y-auto no-scrollbar px-4 py-3 space-y-3">
+                <!-- ช่องเลือกพื้นที่ในสงขลาและจังหวัดใกล้เคียง -->
+                <div class="bg-white rounded-2xl px-3.5 py-2.5 shadow-sm border border-blue-200 flex items-center gap-2">
+                    <i class="fa-solid fa-magnifying-glass text-sky-400"></i>
+                    <select id="area-detail-select" onchange="updateAreaDetails(this.value)" class="w-full text-sm font-bold text-slate-700 bg-transparent focus:outline-none">
+                        <option value="hatyai_k8">อ.หาดใหญ่ (เขต 8 / ถ.ราษฎร์อุทิศ) จ.สงขลา</option>
+                        <option value="hatyai_kw">อ.หาดใหญ่ (คลองหวะ / ถ.กาญจนวนิช) จ.สงขลา</option>
+                        <option value="mueang_krc">อ.เมืองสงขลา (ต.เขารูปช้าง / คลองสำโรง) จ.สงขลา</option>
+                        <option value="mueang_nk">อ.เมืองสงขลา (ห้าแยกน้ำกระจาย / ต.พะวง) จ.สงขลา</option>
+                        <option value="bang_klam">อ.บางกล่ำ (คลอง ร.1 / ท่าช้าง) จ.สงขลา</option>
+                        <option value="khuan_niang">อ.ควนเนียง (คลองภูมี / ถ.สาย 408) จ.สงขลา</option>
+                        <option value="rattaphum">อ.รัตภูมิ (ฝายคลองภูมี / กำแพงเพชร) จ.สงขลา</option>
+                        <option value="khlong_hoi_khong">อ.คลองหอยโข่ง (คลองอู่ตะเภาตอนกลาง) จ.สงขลา</option>
+                        <option value="sadao">อ.สะเดา (ต้นน้ำคลองอู่ตะเภา) จ.สงขลา</option>
+                        <option value="na_mom">อ.นาหม่อม (คลองนาหม่อม) จ.สงขลา</option>
+                        <option value="chana">อ.จะนะ (คลองนาทับ / บ้านนา) จ.สงขลา</option>
+                        <option value="thepha">อ.เทพา (แม่น้ำเทพา / ปากบาง) จ.สงขลา</option>
+                        <option value="na_thawi">อ.นาทวี (คลองนาทวี / สะท้อน) จ.สงขลา</option>
+                        <option value="saba_yoi">อ.สะบ้าย้อย (ต้นน้ำแม่น้ำเทพา) จ.สงขลา</option>
+                        <option value="singhanakhon">อ.สิงหนคร (หัวเขา / ปากร่องน้ำสงขลา) จ.สงขลา</option>
+                        <option value="sathing_phra">อ.สทิงพระ (ริมทะเลสาบสงขลา) จ.สงขลา</option>
+                        <option value="krasae_sin">อ.กระแสสินธุ์ (เกาะใหญ่ / ทะเลสาบ) จ.สงขลา</option>
+                        <option value="ranot">อ.ระโนด (คลองแดน / ตะเครียะ) จ.สงขลา</option>
+                        <option value="mueang_pl">อ.เมืองพัทลุง (ต.ลำปำ / ริมทะเลสาบ) จ.พัทลุง</option>
+                        <option value="mueang_nst">อ.เมืองนครศรีธรรมราช (คลองท่าดี) จ.นครศรีธรรมราช</option>
+                        <option value="mueang_ptn">อ.เมืองปัตตานี (ริมแม่น้ำปัตตานี) จ.ปัตตานี</option>
+                    </select>
+                </div>
+
+                <!-- แบนเนอร์สีแดง แจ้งเตือนด่วน -->
+                <div id="area-banner-box" class="bg-aqua-danger text-white rounded-2xl p-3.5 shadow-md border border-red-400 flex items-center gap-3">
+                    <div class="relative shrink-0">
+                        <i class="fa-solid fa-bell text-yellow-300 text-3xl"></i>
+                        <span class="absolute -top-1 -right-1 w-4 h-4 bg-red-700 border border-white rounded-full text-[10px] flex items-center justify-center font-bold">!</span>
+                    </div>
+                    <div>
+                        <p class="font-bold text-sm">แจ้งเตือนด่วน</p>
+                        <p id="area-banner-text" class="font-bold text-sm sm:text-base">เขตอำเภอหาดใหญ่ระดับน้ำท่วมสูง</p>
+                    </div>
+                </div>
+
+                <!-- การ์ดข้อมูลระดับน้ำ -->
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-blue-200 grid grid-cols-12 gap-3">
+                    <!-- ฝั่งซ้าย: พื้นที่ วันที่ เวลา -->
+                    <div class="col-span-5 border-r border-slate-100 pr-2 flex flex-col justify-between space-y-4">
+                        <div class="flex items-start gap-2">
+                            <i class="fa-solid fa-location-dot text-sky-400 text-2xl mt-0.5"></i>
+                            <div class="text-xs font-bold text-slate-600 leading-snug">
+                                <p id="area-prov-text">จังหวัดสงขลา</p>
+                                <p id="area-dist-text">อ.หาดใหญ่</p>
+                            </div>
+                        </div>
+                        <div class="flex items-start gap-2">
+                            <i class="fa-regular fa-calendar-days text-sky-400 text-2xl mt-0.5"></i>
+                            <div class="text-xs font-bold text-slate-600 leading-snug">
+                                <p>วันที่ 13 ธันวาคม</p>
+                                <p>ปี พ.ศ. 2569</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <i class="fa-regular fa-clock text-sky-400 text-2xl"></i>
+                            <p class="text-sm font-bold text-slate-600">20:30 น.</p>
+                        </div>
+                    </div>
+
+                    <!-- ฝั่งขวา: ระดับน้ำปัจจุบัน -->
+                    <div class="col-span-7 flex flex-col justify-between">
+                        <div class="flex items-center gap-2 mb-2">
+                            <div class="w-10 h-10 rounded-xl bg-sky-100 text-sky-500 flex items-center justify-center text-xl">
+                                <i class="fa-solid fa-house-flood-water"></i>
+                            </div>
+                            <span class="font-bold text-slate-600 text-sm">ระดับน้ำปัจจุบัน</span>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2 text-center my-2">
+                            <div>
+                                <p class="text-[11px] font-bold text-slate-600">ระดับน้ำสูงขึ้น</p>
+                                <p id="area-water-rise" class="text-3xl font-extrabold text-aqua-danger my-0.5">4.5</p>
+                                <p class="text-xs font-bold text-slate-600">เมตร</p>
+                            </div>
+                            <div>
+                                <p class="text-[11px] font-bold text-slate-600">จากระดับน้ำปกติ</p>
+                                <p id="area-water-normal" class="text-3xl font-extrabold text-aqua-danger my-0.5">1</p>
+                                <p class="text-xs font-bold text-slate-600">เมตร</p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2 bg-sky-50/70 p-2 rounded-xl mt-1">
+                            <div class="w-7 h-7 rounded-full border-2 border-sky-400 text-sky-400 flex items-center justify-center shrink-0 font-bold text-sm">!</div>
+                            <p id="area-rate-text" class="text-[11px] font-bold text-slate-600 leading-tight">น้ำยังคงขึ้นสูงราว 8 เซนติเมตรต่อชั่วโมง</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- การ์ดแจ้งเตือนเพิ่มเติม -->
+                <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-blue-200 flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-full border-2 border-sky-400 text-sky-400 flex items-center justify-center shrink-0 text-xl font-bold">
+                        i
+                    </div>
+                    <p id="area-summary-text" class="text-sm font-bold text-slate-600 leading-snug">
+                        สถานีวัดน้ำ X.44 คลองอู่ตะเภา น้ำยังคงขึ้นสูงเฉลี่ย 2 เมตรต่อวัน ในพื้นที่หาดใหญ่ ถนนราษฎร์อุทิศ (เขต 8)
+                    </p>
+                </div>
+
+                <!-- การ์ดหมายเหตุ -->
+                <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-blue-200 flex items-start gap-3">
+                    <i class="fa-solid fa-thumbtack text-sky-400 text-2xl rotate-45 mt-1 shrink-0"></i>
+                    <div>
+                        <h3 class="font-bold text-slate-700 text-sm mb-1">หมายเหตุ</h3>
+                        <p id="area-note-text" class="text-xs text-slate-600 leading-relaxed">
+                            สถานการณ์น้ำท่วมอยู่ในระดับรุนแรงโปรดให้ทุกท่านอยู่ในที่สูงหรือไปศูนย์อพยพหากทำได้ โปรดคำนึงถึงชีวิตตนเองเป็นอันดับแรกก่อนทรัพย์สิน เก็บเอกสารที่สำคัญเช่นบัตรประชาชนไว้กับตัว
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== 4. หน้าศูนย์อพยพ (EVACUATION CENTERS) ==================== -->
+        <div id="screen-evacuation" class="screen">
+            <header class="bg-aqua-primary text-white px-4 py-3 flex items-center justify-between shadow-md z-10">
+                <button onclick="goBack()" class="w-10 h-10 bg-white rounded-full flex items-center justify-center text-aqua-primary shadow hover:scale-105 transition">
+                    <i class="fa-solid fa-arrow-left text-lg"></i>
+                </button>
+                <div class="text-center">
+                    <h1 class="text-xl font-bold tracking-wide leading-tight">AQUA ALERT</h1>
+                    <p class="text-xs font-medium text-blue-100">ศูนย์อพยพ</p>
+                </div>
+                <div class="w-10 h-10 flex items-center justify-center text-white text-2xl">
+                    <i class="fa-solid fa-tent"></i>
+                </div>
+            </header>
+
+            <div class="flex-1 overflow-y-auto no-scrollbar px-4 py-3 space-y-3">
+                <!-- ค้นหาศูนย์อพยพ -->
+                <div class="bg-white rounded-2xl px-3.5 py-2.5 shadow-sm border border-blue-200 flex items-center gap-2">
+                    <i class="fa-solid fa-magnifying-glass text-sky-400"></i>
+                    <input type="text" id="evac-search-input" oninput="searchEvacuationCenter(this.value)" placeholder="ค้นหาศูนย์อพยพ (เช่น ม.อ., จิระนคร, ทักษิณ, สะเดา)..." class="w-full text-sm text-slate-700 focus:outline-none">
+                    <button type="button" onclick="document.getElementById('evac-search-input').value=''; searchEvacuationCenter('');" class="text-slate-400 hover:text-slate-600">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+
+                <!-- แถบปุ่มเลือกสถานที่อพยพด่วน -->
+                <div id="evac-quick-pills" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                    <!-- เติมปุ่มสถานที่ด้วย JS -->
+                </div>
+
+                <!-- แผนที่จริงสำหรับศูนย์อพยพ (ตรงกับสถานที่ที่เลือก) -->
+                <div class="bg-white rounded-2xl p-1.5 shadow-sm border border-blue-200 relative h-52 overflow-hidden">
+                    <div id="evac-leaflet-map" class="w-full h-full rounded-xl"></div>
+                </div>
+
+                <h2 id="evac-map-heading" class="text-center text-slate-600 font-bold text-base">แผนที่ศูนย์อพยพในจังหวัดสงขลา (8 แห่ง)</h2>
+
+                <!-- การ์ดรายละเอียดศูนย์อพยพที่เลือก -->
+                <div class="bg-white rounded-3xl p-4 shadow-sm border border-blue-200 space-y-3">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <h3 id="evac-name" class="font-bold text-slate-700 text-base">ศูนย์ประชุมนานาชาติ ม.อ. (PSU)</h3>
+                            <p id="evac-dist" class="text-xs font-semibold text-slate-500 mt-0.5">1.2 กม. (อ.หาดใหญ่ จ.สงขลา)</p>
+                        </div>
+                        <span id="evac-cap" class="bg-aqua-success text-white text-xs font-bold px-3 py-1 rounded-full shrink-0 shadow-sm">
+                            ว่างอีก 150 คน
+                        </span>
+                    </div>
+
+                    <!-- สิ่งอำนวยความสะดวก -->
+                    <div id="evac-facilities" class="flex flex-wrap items-center justify-between gap-2 py-2 border-y border-slate-100 text-xs font-semibold text-slate-600">
+                        <span class="flex items-center gap-1"><i class="fa-solid fa-bed text-sky-400"></i> ที่พัก</span>
+                        <span class="flex items-center gap-1"><i class="fa-solid fa-utensils text-sky-400"></i> อาหาร</span>
+                        <span class="flex items-center gap-1"><i class="fa-solid fa-kit-medical text-sky-400"></i> ปฐมพยาบาล</span>
+                        <span class="flex items-center gap-1"><i class="fa-solid fa-glass-water text-sky-400"></i> น้ำดื่ม</span>
+                        <span class="flex items-center gap-1"><i class="fa-solid fa-paw text-sky-400"></i> สัตว์เลี้ยงเข้าได้</span>
+                    </div>
+
+                    <!-- ปุ่มนำทาง & โทรติดต่อ -->
+                    <div class="grid grid-cols-2 gap-3 pt-1">
+                        <button type="button" onclick="openEvacNavigation()" class="bg-sky-400 hover:bg-sky-500 active:scale-95 text-white font-bold py-2.5 rounded-2xl shadow-sm flex items-center justify-center gap-2 transition">
+                            <i class="fa-solid fa-paper-plane"></i> นำทาง
+                        </button>
+                        <button type="button" onclick="callEvacCenter()" class="bg-white hover:bg-sky-50 active:scale-95 text-slate-600 font-bold py-2.5 rounded-2xl border border-sky-300 flex items-center justify-center gap-2 transition">
+                            <i class="fa-solid fa-phone text-sky-400"></i> โทรติดต่อ
+                        </button>
+                    </div>
+                </div>
+
+                <!-- รายการสถานที่อพยพทั้งหมดในสงขลา (กดเลือกได้ทันที) -->
+                <div class="space-y-2 pb-4">
+                    <div class="flex items-center justify-between px-1">
+                        <span class="text-xs font-bold text-slate-600">เลือกสถานที่อพยพในจังหวัดสงขลา</span>
+                        <span id="evac-count-badge" class="text-[11px] font-semibold text-aqua-primary">ทั้งหมด 8 แห่ง</span>
+                    </div>
+                    <div id="evac-places-list" class="space-y-2">
+                        <!-- เติมรายการสถานที่ด้วย JS -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== 5. หน้าค้นหาอาหารและสิ่งของ (FOOD & SUPPLIES) ==================== -->
+        <div id="screen-food-supplies" class="screen">
+            <header class="bg-aqua-primary text-white px-4 py-3 flex items-center justify-between shadow-md z-10">
+                <button onclick="goBack()" class="w-10 h-10 bg-white rounded-full flex items-center justify-center text-aqua-primary shadow hover:scale-105 transition">
+                    <i class="fa-solid fa-arrow-left text-lg"></i>
+                </button>
+                <div class="text-center">
+                    <h1 class="text-xl font-bold tracking-wide leading-tight">AQUA ALERT</h1>
+                    <p class="text-xs font-medium text-blue-100">ค้นหาอาหารและสิ่งของ</p>
+                </div>
+                <div class="w-10 h-10 flex items-center justify-center text-white text-2xl">
+                    <i class="fa-solid fa-box-open"></i>
+                </div>
+            </header>
+
+            <div class="flex-1 overflow-y-auto no-scrollbar px-4 py-3 space-y-3">
+                <!-- ช่องค้นหา -->
+                <div class="bg-white rounded-2xl px-3.5 py-2.5 shadow-sm border border-blue-200 flex items-center gap-2">
+                    <i class="fa-solid fa-magnifying-glass text-sky-400"></i>
+                    <input type="text" id="supply-search-input" onkeyup="filterSupplies()" placeholder="ค้นหาอาหาร น้ำดื่ม ยา..." class="w-full text-sm text-slate-700 focus:outline-none">
+                    <button onclick="document.getElementById('supply-search-input').value=''; filterSupplies();" class="text-slate-400">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+
+                <!-- 4 หมวดหมู่ -->
+                <div class="bg-white rounded-2xl p-2.5 shadow-sm border border-blue-200 grid grid-cols-4 gap-2">
+                    <button onclick="toggleSupplyCat(this, 'อาหาร')" class="supply-cat-btn bg-sky-100 hover:bg-sky-200 rounded-2xl py-2.5 flex flex-col items-center justify-center gap-1 transition">
+                        <i class="fa-solid fa-utensils text-sky-400 text-xl"></i>
+                        <span class="text-[11px] font-bold text-slate-600">อาหาร</span>
+                    </button>
+                    <button onclick="toggleSupplyCat(this, 'น้ำดื่ม')" class="supply-cat-btn bg-sky-100 hover:bg-sky-200 rounded-2xl py-2.5 flex flex-col items-center justify-center gap-1 transition">
+                        <i class="fa-solid fa-droplet text-sky-400 text-xl"></i>
+                        <span class="text-[11px] font-bold text-slate-600">น้ำดื่ม</span>
+                    </button>
+                    <button onclick="toggleSupplyCat(this, 'ยา')" class="supply-cat-btn bg-sky-100 hover:bg-sky-200 rounded-2xl py-2.5 flex flex-col items-center justify-center gap-1 transition">
+                        <i class="fa-solid fa-pills text-sky-400 text-xl"></i>
+                        <span class="text-[11px] font-bold text-slate-600">ยา</span>
+                    </button>
+                    <button onclick="toggleSupplyCat(this, 'ถุงยังชีพ')" class="supply-cat-btn bg-sky-100 hover:bg-sky-200 rounded-2xl py-2.5 flex flex-col items-center justify-center gap-1 transition">
+                        <i class="fa-solid fa-box text-sky-400 text-xl"></i>
+                        <span class="text-[11px] font-bold text-slate-600">ถุงยังชีพ</span>
+                    </button>
+                </div>
+
+                <!-- ตัวกรองอำเภอ -->
+                <div class="flex gap-2">
+                    <div class="flex-1 bg-white rounded-xl px-3 py-2 shadow-sm border border-blue-200 flex items-center gap-2">
+                        <i class="fa-solid fa-magnifying-glass text-sky-400 text-xs"></i>
+                        <select id="district-filter" onchange="filterSupplies()" class="w-full text-xs font-medium text-slate-600 bg-transparent focus:outline-none">
+                            <option value="all">ทุกอำเภอ...</option>
+                            <option value="อ.เมือง">อ.เมือง จ.สงขลา</option>
+                            <option value="อ.หาดใหญ่">อ.หาดใหญ่ จ.สงขลา</option>
+                        </select>
+                    </div>
+                    <button onclick="filterSupplies()" class="bg-aqua-primary hover:bg-aqua-dark text-white font-bold text-xs px-5 rounded-xl shadow-sm transition">
+                        ค้นหา
+                    </button>
+                </div>
+
+                <!-- หัวข้อรายการ -->
+                <div class="flex items-center justify-between pt-1">
+                    <span class="text-slate-600 font-bold text-sm">รายการจุดแจกจ่าย</span>
+                    <span class="bg-aqua-primary text-white text-[10px] font-semibold px-3 py-0.5 rounded-full">เรียงตามระยะทาง</span>
+                </div>
+
+                <!-- รายการจุดแจกจ่าย -->
+                <div id="supply-list" class="space-y-2.5 pb-4">
+                    <!-- รายการที่ 1 -->
+                    <div class="supply-card bg-white rounded-2xl p-3 shadow-sm border border-blue-200 flex gap-3" data-district="อ.เมือง" data-name="เทศบาลเมืองเขารูปช้าง" data-id="supply-1">
+                        <div onclick="triggerCardImageUpload('supply-1', this)" title="คลิกเพื่อเปลี่ยนรูปภาพ" class="relative w-20 h-20 rounded-xl overflow-hidden shrink-0 border border-slate-100 cursor-pointer group">
+                            <img id="img-supply-1" src="https://commons.wikimedia.org/wiki/Special:FilePath/City_of_Songkhla.jpg?width=300" onerror="this.onerror=null;this.src='https://placehold.co/120x120/bae6fd/0369a1?text=เทศบาลเมือง%0Aเขารูปช้าง';" alt="เทศบาลเมืองเขารูปช้าง" class="w-full h-full object-cover">
+                            <div class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex flex-col items-center justify-center text-white text-[9px] font-bold">
+                                <i class="fa-solid fa-camera text-xs mb-0.5"></i>
+                                <span>เปลี่ยนรูป</span>
+                            </div>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-start justify-between gap-1">
+                                <h4 class="font-bold text-slate-700 text-xs sm:text-sm truncate">เทศบาลเมืองเขารูปช้าง</h4>
+                                <span class="bg-aqua-success text-white text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0">เปิดแจกจ่าย</span>
+                            </div>
+                            <div class="flex items-center justify-between mt-0.5">
+                                <p class="text-[11px] text-slate-500"><i class="fa-solid fa-location-dot text-sky-400 mr-1"></i>อ.เมือง จ.สงขลา</p>
+                                <span class="border border-sky-300 text-sky-500 text-[8px] font-bold px-1.5 rounded-full">มีของเพียงพอ</span>
+                            </div>
+                            <div class="flex items-center gap-2 text-[9px] text-slate-500 my-1.5">
+                                <span><i class="fa-solid fa-utensils text-sky-400"></i> อาหาร</span>
+                                <span><i class="fa-solid fa-droplet text-sky-400"></i> น้ำดื่ม</span>
+                                <span><i class="fa-solid fa-pills text-sky-400"></i> ยา</span>
+                                <span><i class="fa-solid fa-box text-sky-400"></i> ของใช้จำเป็น</span>
+                            </div>
+                            <div class="flex items-center justify-between">
+                                <button onclick="showToast('โทร 074-302598-9 เทศบาลเมืองเขารูปช้าง')" class="border border-sky-300 text-slate-600 text-[10px] font-semibold px-2 py-0.5 rounded-full hover:bg-sky-50">
+                                    <i class="fa-solid fa-phone text-slate-700 mr-1"></i>โทร 074-302598-9
+                                </button>
+                                <span class="text-[11px] font-bold text-slate-600"><i class="fa-solid fa-location-dot text-slate-500 mr-0.5"></i>1.2 กม.</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- รายการที่ 2 -->
+                    <div class="supply-card bg-white rounded-2xl p-3 shadow-sm border border-blue-200 flex gap-3" data-district="อ.เมือง" data-name="มหาวิทยาลัยทักษิณ" data-id="supply-2">
+                        <div onclick="triggerCardImageUpload('supply-2', this)" title="คลิกเพื่อเปลี่ยนรูปภาพ" class="relative w-20 h-20 rounded-xl overflow-hidden shrink-0 border border-slate-100 cursor-pointer group">
+                            <img id="img-supply-2" src="https://commons.wikimedia.org/wiki/Special:FilePath/Araya_dance_at_Thaksin_University_2019.jpg?width=300" onerror="this.onerror=null;this.src='https://placehold.co/120x120/fef08a/854d0e?text=มหาวิทยาลัย%0Aทักษิณ';" alt="มหาวิทยาลัยทักษิณ" class="w-full h-full object-cover">
+                            <div class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex flex-col items-center justify-center text-white text-[9px] font-bold">
+                                <i class="fa-solid fa-camera text-xs mb-0.5"></i>
+                                <span>เปลี่ยนรูป</span>
+                            </div>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-start justify-between gap-1">
+                                <h4 class="font-bold text-slate-700 text-xs sm:text-sm truncate">มหาวิทยาลัยทักษิณ</h4>
+                                <span class="bg-aqua-success text-white text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0">เปิดแจกจ่าย</span>
+                            </div>
+                            <div class="flex items-center justify-between mt-0.5">
+                                <p class="text-[11px] text-slate-500"><i class="fa-solid fa-location-dot text-sky-400 mr-1"></i>อ.เมือง จ.สงขลา</p>
+                                <span class="border border-sky-300 text-sky-500 text-[8px] font-bold px-1.5 rounded-full">มีของเพียงพอ</span>
+                            </div>
+                            <div class="flex items-center gap-2 text-[9px] text-slate-500 my-1">
+                                <span><i class="fa-solid fa-utensils text-sky-400"></i> อาหาร</span>
+                                <span><i class="fa-solid fa-droplet text-sky-400"></i> น้ำดื่ม</span>
+                                <span><i class="fa-solid fa-pills text-sky-400"></i> ยา</span>
+                                <span><i class="fa-solid fa-box text-sky-400"></i> ของใช้จำเป็น</span>
+                            </div>
+                            <div class="flex items-end justify-between gap-1">
+                                <p class="text-[9px] text-slate-600 leading-tight">• จุดตั้งศูนย์ช่วยเหลือผู้ประสบภัยมีการรวบรวมและแจกจ่ายถุงยังชีพ</p>
+                                <span class="text-[11px] font-bold text-slate-600 shrink-0"><i class="fa-solid fa-location-dot text-slate-500 mr-0.5"></i>2.5 กม.</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- รายการที่ 3 -->
+                    <div class="supply-card bg-white rounded-2xl p-3 shadow-sm border border-blue-200 flex gap-3" data-district="อ.หาดใหญ่" data-name="มหาวิทยาลัยสงขลานครินทร์" data-id="supply-3">
+                        <div onclick="triggerCardImageUpload('supply-3', this)" title="คลิกเพื่อเปลี่ยนรูปภาพ" class="relative w-20 h-20 rounded-xl overflow-hidden shrink-0 border border-slate-100 cursor-pointer group">
+                            <img id="img-supply-3" src="https://commons.wikimedia.org/wiki/Special:FilePath/Prince_Mahidol_Statue,_Prince_of_Songkla_University,_Hat_Yai_campus.jpg?width=300" onerror="this.onerror=null;this.src='https://placehold.co/120x120/bbf7d0/166534?text=มหาวิทยาลัย%0Aสงขลานครินทร์';" alt="มหาวิทยาลัยสงขลานครินทร์" class="w-full h-full object-cover">
+                            <div class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex flex-col items-center justify-center text-white text-[9px] font-bold">
+                                <i class="fa-solid fa-camera text-xs mb-0.5"></i>
+                                <span>เปลี่ยนรูป</span>
+                            </div>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-start justify-between gap-1">
+                                <h4 class="font-bold text-slate-700 text-xs sm:text-sm truncate">มหาวิทยาลัยสงขลานครินทร์</h4>
+                                <span class="bg-aqua-success text-white text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0">เปิดแจกจ่าย</span>
+                            </div>
+                            <div class="flex items-center justify-between mt-0.5">
+                                <p class="text-[11px] text-slate-500"><i class="fa-solid fa-location-dot text-slate-700 mr-1"></i>อ.หาดใหญ่ จ.สงขลา</p>
+                                <span class="border border-sky-300 text-sky-500 text-[8px] font-bold px-1.5 rounded-full">มีของเพียงพอ</span>
+                            </div>
+                            <div class="flex items-center gap-2 text-[9px] text-slate-500 my-1">
+                                <span><i class="fa-solid fa-utensils text-sky-400"></i> อาหาร</span>
+                                <span><i class="fa-solid fa-droplet text-sky-400"></i> น้ำดื่ม</span>
+                
+[truncated]
